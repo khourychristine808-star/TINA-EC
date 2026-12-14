@@ -1,0 +1,1 @@
+{"name":"ec-tina-orders","private":true,"type":"module","dependencies":{"@netlify/blobs":"^10.0.0"},"engines":{"node":">=20"}}
