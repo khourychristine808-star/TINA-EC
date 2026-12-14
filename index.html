@@ -621,7 +621,7 @@ header.scrolled~main .steps{display:none}
 
 
 </head>
-<body id="top"><form hidden id="orderRegistry" name="orders" method="POST" data-netlify="true" netlify-honeypot="company"><input type="hidden" name="subject" value="EC × TINA • New order"><textarea name="reference"></textarea><textarea name="name"></textarea><textarea name="phone"></textarea><textarea name="area"></textarea><textarea name="address"></textarea><textarea name="items"></textarea><textarea name="subtotal"></textarea><textarea name="savings"></textarea><textarea name="delivery"></textarea><textarea name="total"></textarea><textarea name="method"></textarea><textarea name="sender"></textarea><textarea name="company"></textarea></form>
+<body id="top">
 <header id="bar">
  <div class="brandgroup"><button id="menu" data-icon="menu" data-title="Menu|القائمة"></button>
  <a class="brand" href="#top" dir="ltr">EC <span>×</span> TINA</a></div>
@@ -996,7 +996,7 @@ $('sheetBody').onclick=e=>{
  }
 }
 $('close').onclick=()=>sheet.close()
-sheet.onclick=e=>{if(e.target===sheet&&e.clientX<sheet.getBoundingClientRect().left)sheet.close()}
+sheet.onclick=e=>{if(!$("close").disabled&&e.target===sheet&&e.clientX<sheet.getBoundingClientRect().left)sheet.close()}
 $('basket').onclick=()=>bag()
 $('find').onclick=()=>browse(true)
 $('discover').onclick=()=>detail('golden-dust')
@@ -1021,7 +1021,7 @@ function checkout(){
  openSheet(`<div class="checkoutHead"><h2 id="heading">${tr('Checkout','إتمام الطلب')}</h2><button class="under" id="changeBag">${tr('Edit bag','تعديل الحقيبة')}</button></div>
  <details class="summary"><summary><span>${tr('Order summary','تفاصيل الطلب')} (${count})</span><bdi>$${total}</bdi></summary>${products}
  <div class="bill"><div class="row">${tr('Subtotal','المجموع الفرعي')}${money(full)}</div>${saved?`<div class="row">${tr('Pair savings','خصم العرض')}<bdi>−$${saved}</bdi></div>`:''}<div class="row">${tr('Delivery','التوصيل')}${money(fee)}</div></div></details>
- <form id="shipping" method="post">
+ <form id="shipping" method="post" novalidate>
  <h3>${tr('Delivery in Lebanon','التوصيل في لبنان')}</h3>
  <div class="fields">
  <label>${tr('Full name','الاسم الكامل')}<input name="name" autocomplete="name" dir="auto" required minlength="2" maxlength="80"></label>
@@ -1042,15 +1042,20 @@ function checkout(){
  <label class="pay"><input type="radio" name="method" value="card" disabled><span dir="ltr">Visa / Mastercard<small dir="auto" style="display:block">${tr('Coming soon','قريباً')}</small></span>${cardsMark}</label></fieldset>
  <div class="row orderTotal"><strong>${tr('Total','المجموع')}</strong><strong dir="ltr">$${total} USD</strong></div>
  <small class="included">${tr('Includes $4 delivery','يشمل التوصيل بقيمة ٤ دولار')}${saved?tr(' · You saved $',' · وفّرت $')+saved:''}</small>
- <div id="orderError" role="alert"></div>
- <div style="position:sticky;bottom:0;background:var(--paper);padding:6px 0;z-index:2"><button id="placeOrder" style="margin:0" class="solid" type="submit"></button></div>
+ <div id="orderError" role="alert" tabindex="-1"></div>
+ <div style="position:sticky;bottom:0;background:var(--paper);padding:6px 0;z-index:2"><button id="placeOrder" style="margin:0;background:#0b2924;color:#fff;font-weight:600" class="solid" type="submit"></button></div>
  <small id="payNote"></small>
  </form>`)
  const f=$('shipping'),send=$('placeOrder'),msg=$('orderError')
- const online=!!document.querySelector('#orderRegistry input[name="form-name"][value="orders"]')&&location.protocol==='https:'
+ const online=location.protocol==='https:'
  const isWhish=()=>f.elements.method.value==='whish'
  const paymentLabel=()=>isWhish()?tr('Whish Money · Payment pending','ويش موني · بانتظار الدفع'):tr('Cash on delivery','الدفع عند الاستلام')
- const requestText=tr('Please verify my Whish payment for order ','يرجى التحقق من دفعة ويش للطلب ')
+ let uncertain=false
+ function warn(message){
+   msg.textContent=message
+   msg.focus({preventScroll:true})
+   msg.scrollIntoView({block:'center'})
+ }
  $('copyRecipient').onclick=async()=>{
    try{await navigator.clipboard.writeText('+96181342496');$('copyRecipient').textContent=tr('Copied','تم النسخ')}
    catch{$('copyRecipient').textContent=tr('Hold number to copy','اضغط مطوّلاً على الرقم لنسخه')}
@@ -1060,9 +1065,10 @@ function checkout(){
    f.elements.sender.disabled=!isWhish()
    if(!isWhish())f.elements.sender.value=''
    send.textContent=tr('Place order','تأكيد الطلب')+' · $'+total
-   send.disabled=!online
-   $('payNote').textContent=!online?tr('Ordering is unavailable here. No order or payment will be sent.','الطلب غير متاح هنا. لن يتم إرسال طلب أو دفعة.'):
-     (isWhish()?tr('Payment stays pending until we verify your transfer.','تبقى الدفعة معلّقة حتى نتحقّق من التحويل.'):tr('We’ll contact you to confirm delivery.','سنتواصل معك لتأكيد التوصيل.'))
+   send.disabled=!online||uncertain
+   $('payNote').textContent=!online?tr('Checkout is offline. Open tinaec.online to order.','الطلب غير متاح هنا. افتح tinaec.online لإتمام الطلب.'):
+     tr('After you place your order, look for your TINA reference.','بعد إرسال الطلب، سيظهر رقم الطلب الذي يبدأ بـ TINA.')
+   if(!online)send.textContent=tr('Checkout unavailable','الطلب غير متاح')
  }
  f.onchange=e=>{if(e.target.name==='method')updatePayment()}
  updatePayment()
@@ -1070,16 +1076,24 @@ function checkout(){
  const ref='TINA-'+Array.from(crypto.getRandomValues(new Uint8Array(6)),v=>v.toString(16).padStart(2,'0')).join('').toUpperCase()
  let busy=false
  function details(){
-   if(!f.reportValidity())return
    const d=Object.fromEntries(new FormData(f))
-   for(const k of ['name','area','address','phone']){
-     d[k]=d[k].trim()
-     if(d[k].length<Number(f.elements[k].minLength)){f.elements[k].focus();return}
+   const invalid=(k,message)=>{
+     const el=f.elements[k]
+     el.setAttribute('aria-invalid','true')
+     el.setCustomValidity(message)
+     msg.textContent=message
+     el.focus()
+     el.reportValidity()
+     el.oninput=()=>{el.setCustomValidity('');el.removeAttribute('aria-invalid');msg.textContent=''}
    }
+   for(const k of ['name','area','address','phone'])d[k]=(d[k]||'').trim()
+   if(d.name.length<2)return invalid('name',tr('Enter your full name.','أدخل الاسم الكامل.'))
    const digits=d.phone.replace(/[٠-٩]/g,x=>x.charCodeAt(0)-1632).replace(/[\s().-]/g,'').replace(/^(?:\+|00)?961/,'')
-   if(!/^\d{7,8}$/.test(digits)){msg.textContent=tr('Enter a Lebanese phone number.','أدخل رقم هاتف لبناني.');f.elements.phone.focus();return}
+   if(!/^\d{7,8}$/.test(digits))return invalid('phone',tr('Enter a Lebanese phone number.','أدخل رقم هاتف لبناني.'))
+   if(d.area.length<2)return invalid('area',tr('Enter your city or village.','أدخل المدينة أو البلدة.'))
+   if(d.address.length<5)return invalid('address',tr('Add a street, building or landmark (at least 5 characters).','أدخل الشارع أو المبنى أو معلماً قريباً (٥ أحرف على الأقل).'))
+   if(isWhish()&&d.sender?.trim()&&!/^([+]?[0-9٠-٩][0-9٠-٩ ()-]{6,18})$/.test(d.sender.trim()))return invalid('sender',tr('Check your Whish phone number.','تحقق من رقم ويش.'))
    msg.textContent=''
-   if(isWhish()&&d.sender?.trim()&&!/^([+]?[0-9٠-٩][0-9٠-٩ ()-]{6,18})$/.test(d.sender.trim())){msg.textContent=tr('Check the Whish sender number.','تحقق من رقم مرسل ويش.');return}
    return {...d,reference:ref,method:isWhish()?'Whish Money - pending transfer':'Cash on delivery',items:cart.map(t=>t.qty+' × '+names(byId.get(t.id))+' — '+packs()[t.k]).join('\n'),subtotal:'$'+full,savings:'$'+saved,delivery:'$'+fee,total:'$'+total}
  }
  f.onsubmit=async e=>{
@@ -1088,6 +1102,7 @@ function checkout(){
    if(!online)return
    const d=details()
    if(!d)return
+   if(navigator.onLine===false)return warn(tr('No connection. Your order was not sent.','لا يوجد اتصال. لم يتم إرسال الطلب.'))
    busy=true
    const controls=[...f.elements,$('changeBag'),$('close')]
    controls.forEach(x=>x.disabled=true)
@@ -1095,24 +1110,39 @@ function checkout(){
    const initial=send.textContent
    send.textContent=tr('Sending…','جارٍ الإرسال…')
    const ac=new AbortController(),timer=setTimeout(()=>ac.abort(),18000)
-   let ok=false
+   let ok=false,rejected=false
    try{
-     const res=await fetch('/',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({'form-name':'orders',subject:'EC × TINA • New order '+ref,...d,company:''}),signal:ac.signal})
-     ok=res.ok&&!res.redirected
+     const res=await fetch('/.netlify/functions/orders',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...d,cart:cart.map(({id,k,qty})=>({id,k,qty}))}),signal:ac.signal})
+     rejected=res.status>=400&&res.status<500
+     if(res.ok){
+       const result=await res.json()
+       ok=result.saved===true&&result.reference===ref
+     }
    }catch{}finally{
     clearTimeout(timer);controls.forEach(x=>x.disabled=x.name==='method'&&x.value==='card');f.elements.sender.disabled=!isWhish();sheet.oncancel=null;busy=false
    }
    if(!ok){
-     send.textContent=initial
-     msg.textContent=tr('Unable to confirm. Please check with us on WhatsApp using this reference:', 'تعذّر التأكيد. تواصل معنا عبر واتساب مع رقم الطلب')+' '+ref
-     msg.scrollIntoView({block:'nearest'})
+     if(rejected){
+       send.textContent=initial
+       warn(tr('Order rejected. Your bag is saved. Please try again later.','لم يُقبل الطلب. تم حفظ الحقيبة. حاول لاحقاً.'))
+     }else{
+       uncertain=false
+       send.disabled=false
+       send.textContent=tr('Retry same order','إعادة محاولة الطلب')
+       $('payNote').textContent=''
+       warn(tr('We could not verify this order. Retry using this same button, or contact the store before paying. Reference ','تعذّر التحقق من الطلب. أعد المحاولة عبر الزر نفسه أو تواصل مع المتجر قبل الدفع. رقم الطلب ')+ref)
+     }
      return
    }
    const whish=isWhish()
    cart=[];sync()
-   openSheet(`<h2 id="heading">${tr('Order submitted','تم إرسال الطلب')}</h2>
-   <p><bdi>${ref}</bdi></p><p>${paymentLabel()} · ${money(total)}</p>
-   <p>${whish?tr('Send the total once to the Whish number below if you haven’t paid yet. Save your reference. We’ll verify the transfer.','إذا لم تدفع بعد، حوّل المبلغ مرة واحدة إلى رقم ويش أدناه. احتفظ برقم الطلب وسنتحقق من التحويل.'):tr('Save your reference. We’ll contact you to confirm delivery.','احتفظ برقم الطلب. سنتواصل معك لتأكيد التوصيل.')}</p>
+   openSheet(`<section role="status" style="text-align:center;background:#e7efe9;padding:26px 16px;border-radius:18px">
+   <div style="margin:auto;border-radius:50%;background:#10382e;color:white;font:30px/52px sans-serif;width:52px">✓</div>
+   <h2 id="heading" style="margin:16px 0 8px">${tr('Order submitted','تم إرسال الطلب')}</h2>
+   <small>${tr('Save your order number','احتفظ برقم الطلب')}</small>
+   <bdi style="font:600 clamp(15px,4vw,20px) monospace;letter-spacing:.04em">${ref}</bdi>
+   <p>${paymentLabel()} · ${money(total)}</p></section>
+   <p>${whish?tr('Send the total once to the Whish number below if you haven’t paid yet. Save your reference. We’ll verify the transfer.','إذا لم تدفع بعد، حوّل المبلغ مرة واحدة إلى رقم ويش أدناه. احتفظ برقم الطلب وسنتحقق من التحويل.'):tr('Pay when your order arrives. No further action is needed.','الدفع عند الاستلام. لا حاجة لأي خطوة إضافية.')}</p>
    ${whish?'<p dir="ltr"><strong>+961 81 342 496 · $'+total+' USD</strong></p>':''}
    <button class="solid" data-action="browse">${tr('Continue shopping','متابعة التسوّق')}</button>`)
  }
